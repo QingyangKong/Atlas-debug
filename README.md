@@ -1,3 +1,35 @@
+# Debug the failed bid
+
+## Flow of Atlas
+Before the solverOp bundled and sent to blockchain network, atlas uses the function `simSolverCall` in deployed conrtact `SIMULATOR` to simulate the transaction. Successful simulation is the prerequisite for transactions to be bundled. 
+
+If the bid is not executed on blockchain, it might because simulation is not successful. One possible way to replay the transaction is to fetch pData(bytes data that includes all info of the bid) and simulate function `simSolverCall`. 
+
+> Please be sure that the simulation will fail if you directly replay that by calling `metaCall` in the atlas contract, since there are some flags have to be updated in the context. 
+
+## Simulate solverOps with script
+In the file `DebugSolverSim.t.sol`, the function `testReplaySimSolverCall_RawCalldata()` is to simulate the pData in contract `SIMULATOR`. Run command below to show all the log:
+```shell
+forge test --match-test testReplaySimSolverCall_RawCalldata \
+  --fork-url <YOUR_RPC_URL_> \
+  --fork-block-number 83438823 \
+  -vvvv
+```
+
+## Check the possible error in by checking the full log
+> Try to use the Claude to find the error. This is the forked repo from Atlas so that Claude can read all related codebase to debug. 
+Step 1 - solerPreTryCatch (record the EE floor balance)
+- e.g. EE is 0x0fA8d7e80cE4426469CEeC126bdbbAD80fdCC896 and the balance of native BNB is floor. 
+Step 2 - atlasSolverCall (track execution of solver's contract)
+- Collateral to solver. e.g. WBNB.transferFrom(addr, solver, amount)
+- Unwrap or swap before transfering to EE. e.g. WBNB.withdraw(amount). Please be sure that EE can only receive native token and the amount submitted in bid is in unit of native token. 
+- transfer bid amount to EE. e.g. safeTransferETH(EE, amount). Tx reverted in step 3 if EE addr is incorrect, amount mismatch or token is not native token. 
+- shortfall() and reconcile(), pay the gas liability. Check the gas liability is repaied or not.
+Step 3 - solverPostTryCatch (check the ceiling balance of EE)
+- EE ceiling - EE floor = netbid
+- check if the netbid == bidAmount, tx reverted if these 2 value don't match. 
+
+
 # Atlas
 
 ### Concept:
